@@ -27,16 +27,14 @@ cd VSRFI-ComfyUI
 pip install -r requirements.txt
 ```
 
-**Note**: CuPy (required for GIMM-VFI) must be installed separately with the version matching your CUDA toolkit:
-```bash
-# Check your CUDA version first:
-nvcc --version
-
-# Then install the matching CuPy package:
-pip install cupy-cuda12x   # For CUDA 12.x
-# OR
-pip install cupy-cuda11x   # For CUDA 11.x
-```
+**ROCm / AMD GPUs**: This fork removes the CuPy dependency (GIMM-VFI
+soft-splatting is implemented in plain PyTorch), so it works with a ROCm
+build of PyTorch — no CuPy install needed. PyTorch's ROCm backend still
+uses the `cuda` device name, so no configuration change is required.
+Do not `pip install triton` on ROCm (it is bundled with ROCm PyTorch and
+the PyPI wheel is CUDA-only); if FlashVSR's Triton sparse-attention
+kernels fail on your GPU, the node automatically falls back to PyTorch
+SDPA attention.
 Install ComfyUI-Frame-Interpolation if using RIFE or FILM - https://github.com/Fannovel16/ComfyUI-Frame-Interpolation
 
 ### 3. Restart ComfyUI

@@ -12,9 +12,13 @@ einops
 safetensors
 tqdm
 
-# Triton - Required for fast sparse attention (SparseSageAttention)
-# If Triton is unavailable, the node will fall back to PyTorch native attention
-triton; platform_system!="Windows"
+# Triton - used for fast sparse attention (SparseSageAttention).
+# Do NOT pip-install the `triton` package on ROCm: ROCm builds of PyTorch
+# already bundle Triton (pytorch-triton-rocm), and the PyPI `triton`
+# wheel is CUDA-only and would shadow it. CUDA users who want the fast
+# sparse-attention path can `pip install triton` manually. If Triton is
+# unavailable or its kernels fail on your GPU, the node falls back to
+# PyTorch native attention (SDPA).
 
 # GIMM-VFI dependencies
 timm
@@ -22,8 +26,5 @@ omegaconf
 yacs
 easydict
 
-# CuPy - GPU-accelerated array library for GIMM-VFI frame interpolation
-# IMPORTANT: You must install the version matching your CUDA version manually:
-#   CUDA 11.x: pip install cupy-cuda11x
-#   CUDA 12.x: pip install cupy-cuda12x
-# Check your CUDA version with: nvcc --version
+# No CuPy: GIMM-VFI soft-splatting is implemented in plain PyTorch, so
+# it runs on ROCm, CUDA, and CPU with no extra GPU array library.

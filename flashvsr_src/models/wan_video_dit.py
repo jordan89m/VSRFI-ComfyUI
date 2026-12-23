@@ -290,6 +290,7 @@ def generate_draft_block_mask_sage(batch_size, nheads, seqlen,
 # Attention kernels
 # ----------------------------
 def flash_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, num_heads: int, compatibility_mode=False, attention_mask=None, return_KV=False):
+    global SPARSE_SAGE_AVAILABLE
     # Use global compatibility mode if not explicitly set
     use_compat_mode = compatibility_mode or COMPATIBILITY_MODE
 
@@ -341,17 +342,27 @@ def flash_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, num_heads
             x = rearrange(x, "b s n d -> b s (n d)", n=num_heads)
         else:
             # Use sparse sage attention (Triton-based)
-            log_attention_backend("SparseSageAttention (Triton)", is_masked=True)
             q = rearrange(q, "b s (n d) -> b n s d", n=num_heads)
             k = rearrange(k, "b s (n d) -> b n s d", n=num_heads)
             v = rearrange(v, "b s (n d) -> b n s d", n=num_heads)
             base_blockmask = attention_mask
-            x = sparse_sageattn(
-                q, k, v,
-                mask_id=base_blockmask.to(torch.int8),
-                is_causal=False,
-                tensor_layout="HND"
-            )
+            try:
+                x = sparse_sageattn(
+                    q, k, v,
+                    mask_id=base_blockmask.to(torch.int8),
+                    is_causal=False,
+                    tensor_layout="HND"
+                )
+                log_attention_backend("SparseSageAttention (Triton)", is_masked=True)
+            except Exception as e:
+                # The int8 Triton kernels do not compile/run on every
+                # backend (notably ROCm on RDNA2). Fall back to dense
+                # SDPA once and stop retrying the Triton path.
+                SPARSE_SAGE_AVAILABLE = False
+                print(f"[VSRFI] SparseSageAttention failed ({e}); "
+                      "falling back to PyTorch SDPA")
+                log_attention_backend("PyTorch SDPA (dense fallback)", is_masked=True)
+                x = F.scaled_dot_product_attention(q, k, v)
             x = rearrange(x, "b n s d -> b s (n d)", n=num_heads)
     elif use_compat_mode:
         log_attention_backend("PyTorch SDPA (compatibility mode)")
